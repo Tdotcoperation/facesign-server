@@ -1,0 +1,84 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>validation | Polaris Facesign</title><link rel="stylesheet" href="/style.css"><script src="/theme.js" defer></script></head><body><header><a class="brand" href="/">Polaris Facesign</a><nav><a href="/devdocs">개발문서</a><a href="https://github.com/Tdotcoperation/facesign-server">GitHub</a><button id="theme" aria-label="테마 변경">◐</button></nav></header><main class="report"><h1>v0.3.0-alpha 검증 기록</h1>
+<p>검증 기간: 2026-12-01~02, Windows x64, 기존 Python 3.12, 한글 사용자 경로의 별도 작업 디렉터리. 운영 사용자 계정·생체정보는 가져오거나 테스트에 사용하지 않았습니다.</p>
+<h2>판정</h2>
+<p><strong>정식 운영 전환 불가 — 알파 유지.</strong> 실제 AI 추론은 동작하지만 PAD, 안경 자동 감지, 패스키와 대표 집단의 정확도 검증이 없습니다. 모든 로그인 인증 완료는 <code>PAD_NOT_VALIDATED</code>로 거절합니다. 모델이 없는 상태에서 가짜 임베딩이나 성공 결과로 대체하지 않습니다.</p>
+<h2>실행한 검증</h2>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>결과와 범위</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>자동 테스트</td>
+<td><code>pytest -q</code>: 26개 통과. HTTP/WS 프로토콜, DB 트랜잭션, 암호화, 복구, 실제 Windows 프로세스 및 TLS 테스트를 포함합니다.</td>
+</tr>
+<tr>
+<td>기존 데이터 유지</td>
+<td>기존 Argon2 관리자와 정책 버전을 넣고 추가 스키마 초기화 후 로그인/정책 보존을 확인했습니다. 실제 운영 DB로의 업그레이드는 실행하지 않았습니다.</td>
+</tr>
+<tr>
+<td>동의·CSRF·계정 격리</td>
+<td>동의 전 디코더 미호출, 정책 변경 거절, 다른 키 결과 교환 거절, Origin·Host 검사, 권한·요청 제한, 본문 제한, 오류에서 입력값 비노출을 검증했습니다.</td>
+</tr>
+<tr>
+<td>FID 및 등록</td>
+<td>프로필 암호화, 임시 특징 제거, 안경 선택 시 18개 샘플 요구, 일회용 결과 코드 및 동시 소비 1건만 성공을 검증했습니다. 특징 추출을 대체한 프로토콜 테스트이며 실제 사람의 9방향 촬영 성공 증거는 아닙니다.</td>
+</tr>
+<tr>
+<td>재등록·삭제</td>
+<td>취소/품질 실패 시 원본 유지, 기존 FID 유지·revision 증가, 동시 재등록 충돌 거절, 관리 grant 한 번 사용, 최종 확인 없는 삭제 거절, 키 폐기 후 관리자 삭제를 검증했습니다.</td>
+</tr>
+<tr>
+<td>저장 보안</td>
+<td>AES-GCM 변조 및 잘못된 FID AAD 거절, Windows DPAPI 키 사용, 암호화 설정 백업, 잘못된 암호/변조 시 기존 DB 보존, 복구 후 이전 키 사용 불가를 확인했습니다.</td>
+</tr>
+<tr>
+<td>실제 AI 모델</td>
+<td>공식 고정 커밋에서 YuNet/SFace를 다운로드하고 LFS SHA-256·크기 확인 및 OpenCV 로딩에 성공했습니다. 한글 경로의 모델 읽기를 메모리 버퍼 방식으로 수정했습니다.</td>
+</tr>
+<tr>
+<td>추론 스모크</td>
+<td>OpenCV 공개 샘플 한 장으로 128차원 특징을 추출했습니다. 자기 비교 cosine=1.0, 밝기/JPEG 변형 비교 약 0.97767. 원본을 파일로 저장하지 않았습니다. <strong>FAR/FRR 또는 PAD 측정이 아닙니다.</strong></td>
+</tr>
+<tr>
+<td>입력 거절</td>
+<td>손상 이미지·빈 프레임·잘못된 형식·중복 프레임·순서 역행을 거절합니다. 실제 저조도/다인종/카메라/위조 공격 자료를 사용한 성능 검증은 하지 않았습니다.</td>
+</tr>
+<tr>
+<td>Windows 신규 설치</td>
+<td>기존 Python 3.12가 있는 별도 빈 폴더에서 실제 <code>START.cmd --install-only</code> 실행에 성공했습니다. 새 .venv, 해시 고정 26개 라이브러리, 두 AI 모델 다운로드·검사 및 <code>pip check</code>를 확인했습니다. Python 자체가 없는 PC에서의 설치는 미검증입니다.</td>
+</tr>
+<tr>
+<td>Windows 실행</td>
+<td>실제 별도 프로세스로 시작·중복 실행 거절·강제 종료·재시작·비정상 종료 로그 및 포트 재사용을 검증했습니다. 다른 소켓이 점유한 포트의 자동 변경도 테스트했습니다.</td>
+</tr>
+<tr>
+<td>HTTPS/WSS</td>
+<td>테스트용 CA 신뢰를 명시한 자체 서명 인증서로 실제 HTTPS 상태 요청과 WSS 연결·잘못된 세션 거절을 확인했습니다. 공인 도메인·외부 네트워크·인증서 갱신은 미검증입니다.</td>
+</tr>
+<tr>
+<td>브라우저</td>
+<td>실제 인앱 브라우저로 관리자 초기 설정, 동의 팝업, 동의 거부→취소 완료, 390px 모바일 폭과 다크/라이트 렌더링을 확인했습니다. 실제 카메라 권한을 허용하거나 사람을 촬영하지 않았습니다.</td>
+</tr>
+<tr>
+<td>의존성</td>
+<td>실행용 26개 전이 의존성 버전/wheel 해시 고정, <code>pip check</code> 통과, <code>pip-audit -r requirements.lock</code>에서 알려진 취약점 보고 없음. 인터프리터/앱 전체 무결성·무취약 증명은 아닙니다.</td>
+</tr>
+</tbody>
+</table>
+<p>테스트 실행에는 Starlette의 httpx 테스트 어댑터 사용 중단 예정 경고 1건이 있습니다. 실패가 아니며 실행 서버의 인증 결과에 영향을 주지 않습니다.</p>
+<h2>미검증 또는 미구현</h2>
+<ul>
+<li>실제 사람의 정면·8방향 전체 등록, 안경 착용/제거 자동 확인, 얼굴인식 FAR/FRR, FTE/FTA, 연령·피부톤·성별·장애·조명·기기별 편차</li>
+<li>AI 수동형 위조 탐지, 프린트/화면 재생/마스크/딥페이크/가상카메라/주입 공격 성능, 능동형 방향 분류의 공격 내성</li>
+<li>Facesign 자체 패스키, 연동 서비스의 최근 본인 재인증 증거 검증, 자동 callback 전달</li>
+<li>Python 없는 새 Windows VM의 설치 프로그램 실행, UAC/정책/백신/프록시/오프라인·디스크 고갈 경로</li>
+<li>트레이 실제 메뉴·알림 클릭, 최초 브라우저 자동 실행의 사용자 환경 검증, 장기 실행·전원 차단·고부하 및 공인 인증서 갱신</li>
+<li>전체 생체 데이터 백업/복구, 철회 tombstone을 포함한 복구 설계, 서비스 ID 보존 키 회전, 자동 보유 기간 파기</li>
+<li>독립 침투 테스트·법률 검토·학습 데이터의 권리 및 실제 운영 동의 정책 승인</li>
+</ul>
+<p>상세 기준은 <a href="/release-gates">정식 전환 기준</a>을 확인해 주세요. 위 항목을 완료했다고 표시하거나 이 알파를 보안 인증 제품의 정식 버전으로 배포하면 안 됩니다.</p>
+</main><footer>Polaris Facesign · 0.3.0-alpha</footer></body></html>

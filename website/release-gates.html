@@ -1,0 +1,16 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>release-gates | Polaris Facesign</title><link rel="stylesheet" href="/style.css"><script src="/theme.js" defer></script></head><body><header><a class="brand" href="/">Polaris Facesign</a><nav><a href="/devdocs">개발문서</a><a href="https://github.com/Tdotcoperation/facesign-server">GitHub</a><button id="theme" aria-label="테마 변경">◐</button></nav></header><main class="report"><h1>정식 버전 전환 기준</h1>
+<p>v0.3.0-alpha는 아래 기준을 충족하지 못하여 알파를 유지합니다. 기능 테스트의 통과나 공개 샘플 한 장의 추론 성공은 생체인증 정확도·위조 방지 검증을 대신하지 않습니다.</p>
+<h2>미완료 필수 항목</h2>
+<ol>
+<li><strong>계정 본인 확인</strong>: 관리 grant의 신뢰된 백엔드 계약을 실제 서비스와 검증하고 WebAuthn/패스키 추가 인증을 구현·테스트해야 합니다. 현재 Facesign 내부 패스키 검증은 없습니다.</li>
+<li><strong>얼굴 정확도</strong>: 적법하게 동의받은 별도 평가 집단에서 사람·세션·조명·카메라·안경별 train/calibration/test를 분리하고 FAR, FRR, FTE, FTA, ROC/DET와 신뢰구간을 측정해야 합니다. threshold=0.60은 잠정값이며 보안 보장이 아닙니다. 배포 대상과 허용 위험에 맞는 목표를 먼저 확정해야 합니다.</li>
+<li><strong>PAD</strong>: 라이선스가 확인된 수동형 AI 위조 탐지 엔진을 구현하고, 출력 점수·모델 해시·입력 전처리·적용 임계값을 고정해야 합니다. 인쇄 사진, 다양한 화면 재생, 프레임 재인코딩, 가상 카메라, 마스크, 딥페이크/리플레이 주입에 대한 독립 평가가 필요합니다. APCER/BPCER와 공격별 신뢰구간을 기록하고 ISO/IEC 30107 계열 검증의 적용 여부는 전문 검토로 결정해야 합니다. 현재 연속 프레임 검사와 한 방향 움직임은 PAD를 대체하지 않습니다.</li>
+<li><strong>등록 품질</strong>: 실물 카메라의 정면·8방향 자세 분류, 안경 자동 감지 모델, 안경을 벗었는지 확인, 두 패스의 동일인 검증·사용성·접근성을 검증해야 합니다. 현재 안경 여부는 사용자가 선택하며 벗었는지 자동 검증하지 않습니다.</li>
+<li><strong>Windows 배포</strong>: Python 없는 새 Windows 10/11 VM, 설치 서명 실패, 네트워크 중단·프록시·백신·조직 정책, 비관리자 계정, 경로·디스크·권한 오류, 장기 실행, 시스템 트레이 실제 조작, 브라우저 최초 자동 열기를 검증해야 합니다. 지원 OS/Python 보안 업데이트 정책도 확정해야 합니다.</li>
+<li><strong>운영 안정성</strong>: 장시간·다중 클라이언트 부하, 전원 차단, DB 손상/디스크 고갈, 키 교체·분실, 전체 생체 백업/복구와 삭제 tombstone 전파, 자동 보유 기간 파기, 서비스 ID를 보존하는 API 키 회전, 복구 훈련이 필요합니다.</li>
+<li><strong>보안</strong>: 독립 코드 검토, 클라이언트 변경·동시 요청·토큰 절취·업로드 DoS·우회·상태 불일치 테스트, 실서비스 도메인 HTTPS/WSS 및 인증서 갱신, 관리자 접근 정책을 검증해야 합니다. 변경을 검증하지 않은 채 <code>authenticated:true</code>를 반환하는 우회 플래그를 추가하면 안 됩니다.</li>
+<li><strong>개인정보/라이선스</strong>: 모델 LICENSE 확인은 법률 검토 완료를 뜻하지 않습니다. 실제 관할·목적·데이터 권한·개인정보 영향과 동의/철회/기록 보유 정책을 운영자가 검토해야 합니다. 학습 데이터 권리·상업적 사용에 대한 독립 법률 의견은 받지 않았습니다.</li>
+</ol>
+<h2>다음 검증에 필요한 자료</h2>
+<p>동의받은 평가용 여러 사람의 실제 카메라 세션과 기기/조명 조건, 독립적인 위조 공격 자료, 승인된 수동형 PAD 모델 및 사용권, 연동 서비스의 본인 재인증 계약, 허용 FAR/FRR·PAD 목표가 필요합니다. 생산 사용자의 얼굴을 임의로 수집하지 마세요. 원본 평가 자료는 별도 동의·보호·파기 계획에 따라 저장하고 운영 서버 ZIP이나 GitHub에 포함하지 마세요.</p>
+</main><footer>Polaris Facesign · 0.3.0-alpha</footer></body></html>

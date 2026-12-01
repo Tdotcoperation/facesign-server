@@ -3,3 +3,9 @@ data/
 __pycache__/
 *.pyc
 .venv/
+
+models/
+.pytest_cache/
+.bootstrap.lock
+*.log
+work/

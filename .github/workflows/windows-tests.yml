@@ -1,0 +1,21 @@
+name: Windows alpha validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Python environment and verify models
+        shell: powershell
+        run: .\bootstrap.ps1 -InstallOnly
+      - name: Install test dependencies
+        shell: powershell
+        run: .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+      - name: Test protocol, encryption, recovery, Windows launch and TLS
+        shell: powershell
+        run: .\.venv\Scripts\python.exe -m pytest -q

@@ -1,10 +1,15 @@
+﻿param([switch]$InstallOnly)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Set-Location $PSScriptRoot
 $runtime = Join-Path $PSScriptRoot 'runtime'
 $python = Join-Path $runtime 'python.exe'
 function Find-Python {
   $ErrorActionPreference = 'Continue'
   $candidates = @($python)
+  $onPath = Get-Command python.exe -ErrorAction SilentlyContinue
+  if ($onPath) { $candidates += $onPath.Source }
   foreach ($key in @('HKCU:\Software\Python\PythonCore\3.12\InstallPath','HKLM:\Software\Python\PythonCore\3.12\InstallPath')) {
     if (Test-Path $key) {
       $p = (Get-Item $key).GetValue('ExecutablePath')
@@ -28,6 +33,15 @@ function Find-Python {
   }
   return $null
 }
+$lockPath = Join-Path $PSScriptRoot '.bootstrap.lock'
+try { $installLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+catch { throw 'Installation is already running. Please wait for it to finish.' }
+try {
+$serverLockPath = Join-Path $PSScriptRoot 'data\server.lock'
+if (Test-Path -LiteralPath $serverLockPath) {
+  try { $runningCheck = [System.IO.File]::Open($serverLockPath, 'Open', 'ReadWrite', 'None'); $runningCheck.Dispose() }
+  catch { throw 'Facesign is already running. Please open its system tray icon.' }
+}
 $base = Find-Python
 if (!$base) {
   Write-Host 'Installing Python 3.12 x64...'
@@ -38,7 +52,7 @@ if (!$base) {
     $sig = Get-AuthenticodeSignature $installer
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw 'Python installer signature verification failed.' }
     $args = '/quiet InstallAllUsers=0 Include_pip=1 Include_launcher=1 PrependPath=0 Include_test=0 /log "' + $log + '"'
-    $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
+    $p = Start-Process -FilePath $installer -ArgumentList $args -WindowStyle Hidden -Wait -PassThru
     if ($p.ExitCode -notin @(0,3010)) { throw "Python installer failed: $($p.ExitCode). See $log" }
   } finally { Remove-Item $installer -ErrorAction SilentlyContinue }
   $base = Find-Python
@@ -51,7 +65,22 @@ if (!(Test-Path -LiteralPath $exe)) {
   & $base -m venv $venv
   if ($LASTEXITCODE -ne 0) { throw 'Virtual environment creation failed' }
 }
-& $exe -m pip install --disable-pip-version-check -r (Join-Path $PSScriptRoot 'requirements.txt')
-if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+$lockfile = Join-Path $PSScriptRoot 'requirements.lock'
+$stamp = Join-Path $venv 'requirements.sha256'
+$hashStream = [System.IO.File]::OpenRead($lockfile)
+$hashProvider = [System.Security.Cryptography.SHA256]::Create()
+try { $expected = [BitConverter]::ToString($hashProvider.ComputeHash($hashStream)).Replace('-', '') }
+finally { $hashStream.Dispose(); $hashProvider.Dispose() }
+if (!(Test-Path -LiteralPath $stamp) -or (Get-Content -LiteralPath $stamp -Raw).Trim() -ne $expected) {
+  & $exe -m pip install --disable-pip-version-check --require-hashes -r $lockfile
+  if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+  Set-Content -LiteralPath $stamp -Value $expected -Encoding ascii
+}
+& $exe -m pip check
+if ($LASTEXITCODE -ne 0) { throw 'Dependency consistency check failed' }
+& $exe -m facesign.models
+if ($LASTEXITCODE -ne 0) { throw 'AI model installation or integrity verification failed' }
+} finally { $installLock.Dispose() }
+if ($InstallOnly) { Write-Host 'Installation and model verification completed.'; exit 0 }
 & $exe (Join-Path $PSScriptRoot 'launcher.py')
 exit $LASTEXITCODE
