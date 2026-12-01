@@ -1,5 +1,7 @@
 {
   "version": "0.3.0-alpha",
-  "download": "https://github.com/Tdotcoperation/facesign-server/archive/refs/heads/main.zip",
-  "production_ready": false
+  "source_commit": "fb076457bb7d32735100f7f68719e5b1ff9bcf94",
+  "download": "https://github.com/Tdotcoperation/facesign-server/archive/fb076457bb7d32735100f7f68719e5b1ff9bcf94.zip",
+  "production_ready": false,
+  "archive_sha256": "7b42180e6673ab03c56983fd6d30aff88c5fcc77adeec8d66df97e936eddbb78"
 }
