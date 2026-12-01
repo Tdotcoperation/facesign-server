@@ -1,4 +1,4 @@
-import secrets, sqlite3, time, html, hashlib
+import secrets, sqlite3, time, html, hashlib, json
 from pathlib import Path
 from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -11,12 +11,13 @@ DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
 DB = DATA / "console.sqlite3"
 ph = PasswordHasher()
-app = FastAPI(title="Polaris Facesign", version="0.1.0-alpha", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Polaris Facesign", version="0.2.0-alpha", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 def db():
     c = sqlite3.connect(DB)
     c.execute("CREATE TABLE IF NOT EXISTS admin (id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password TEXT NOT NULL)")
     c.execute("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL)")
+    c.execute("CREATE TABLE IF NOT EXISTS policies (version INTEGER PRIMARY KEY, body TEXT NOT NULL, created REAL NOT NULL)")
     c.commit()
     return c
 
@@ -53,7 +54,7 @@ def console(req:Request):
         return RedirectResponse("/consolemanager/setup")
     if not logged_in(req):
         return RedirectResponse("/consolemanager/login")
-    return page('<h1>관리자 콘솔</h1><p>서버 실행 중 · v0.1.0-alpha</p><div class="notice">생체인증 엔진 미연결. 등록 및 인식은 비활성화되어 있습니다.</div><form method="post" action="/consolemanager/logout"><button>로그아웃</button></form>')
+    return page('<h1>관리자 콘솔</h1><p>서버 실행 중 · v0.2.0-alpha</p><div class="notice">생체인증 엔진 미연결. 등록 및 인식은 비활성화되어 있습니다.</div><p><a href="/consolemanager/privacy">운영자 정보 및 생체정보 처리 동의서 설정</a></p><p><a href="/consolemanager/consents">동의서 버전 관리</a></p><form method="post" action="/consolemanager/logout"><button>로그아웃</button></form>')
 
 @app.get("/consolemanager/setup")
 def setup(req:Request):
@@ -114,13 +115,72 @@ def logout(req:Request):
 
 @app.get("/v1/status")
 def status():
-    return {"status":"RUNNING","biometric_engine":"UNAVAILABLE","version":"0.1.0-alpha"}
+    return {"status":"RUNNING","biometric_engine":"UNAVAILABLE","version":"0.2.0-alpha"}
 
 @app.get("/v1/version")
 def version():
-    return {"version":"0.1.0-alpha"}
+    return {"version":"0.2.0-alpha"}
 
 @app.post("/v1/{operation}/request")
 @app.post("/v1/{operation}/result")
 def unavailable(operation:str):
     raise HTTPException(503,"Biometric engine is not configured")
+
+
+POLICY_FIELDS = {
+    "operator": ("운영자 이름 또는 기관명", 200),
+    "contact": ("개인정보 문의 연락처", 300),
+    "purpose": ("처리 목적", 2000),
+    "retention": ("보유 기간 및 파기 기준", 2000),
+    "recipients": ("제3자 제공 및 위탁 여부와 범위", 2000),
+    "withdrawal": ("동의 철회 및 삭제 요청 방법", 2000),
+}
+def require_admin(req):
+    local(req)
+    if not logged_in(req):
+        raise HTTPException(401, "Administrator login required")
+
+def latest_policy():
+    with db() as c:
+        row = c.execute("SELECT version,body FROM policies ORDER BY version DESC LIMIT 1").fetchone()
+    return (row[0], json.loads(row[1])) if row else (0, {})
+
+@app.get("/consolemanager/privacy")
+def privacy(req: Request):
+    require_admin(req)
+    version, values = latest_policy()
+    fields = "".join('<label>'+html.escape(label)+'</label><textarea name="'+key+'" required maxlength="'+str(limit)+'" style="width:100%;min-height:80px;border-radius:12px;background:#17191e;color:white;padding:12px;border:1px solid #454952">'+html.escape(values.get(key,""))+'</textarea>' for key,(label,limit) in POLICY_FIELDS.items())
+    return page('<h1>운영자 정보 및 동의서 설정</h1><p>실제 처리 정책에 맞게 작성해 주세요. 저장할 때마다 새로운 동의서 버전이 생성됩니다.</p><p>현재 버전: '+str(version)+'</p><form method="post">'+fields+'<button>새 동의서 버전 저장</button></form><p><a href="/consolemanager">관리자 콘솔</a></p>')
+
+@app.post("/consolemanager/privacy")
+async def privacy_save(req: Request):
+    require_admin(req)
+    form = await req.form()
+    values = {}
+    for key,(_,limit) in POLICY_FIELDS.items():
+        value = form.get(key,"")
+        if not isinstance(value,str) or not 1 <= len(value.strip()) <= limit:
+            raise HTTPException(400,"All policy fields are required")
+        values[key] = value.strip()
+    with db() as c:
+        c.execute("INSERT INTO policies(body,created) VALUES(?,?)",(json.dumps(values,ensure_ascii=False),time.time()))
+    return RedirectResponse("/consolemanager/consents",303)
+
+@app.get("/consolemanager/consents")
+def consents(req: Request):
+    require_admin(req)
+    with db() as c:
+        rows=c.execute("SELECT version,created FROM policies ORDER BY version DESC").fetchall()
+    versions="".join("<li>v"+str(v)+" · "+time.strftime("%Y-%m-%d %H:%M:%S UTC",time.gmtime(t))+"</li>" for v,t in rows)
+    return page('<h1>동의서 버전 관리</h1><p>현재 생체인증 엔진이 비활성화되어 실제 사용자 동의 및 등록 기록은 생성되지 않습니다.</p><ul>'+versions+'</ul><p><a href="/consolemanager/privacy">동의서 설정</a></p><p><a href="/register">신규 등록 동의서 미리보기</a></p><p><a href="/reregister">재등록 동의서 미리보기</a></p>')
+
+@app.get("/register")
+@app.get("/reregister")
+def consent_preview(req: Request):
+    require_admin(req)
+    version,values=latest_policy()
+    if not version:
+        return page('<h1>동의서 설정 필요</h1><p>운영자가 처리 정책을 먼저 설정해야 합니다.</p><a href="/consolemanager/privacy">설정하기</a>')
+    sections="".join("<h3>"+html.escape(label)+"</h3><p style='white-space:pre-wrap'>"+html.escape(values[key])+"</p>" for key,(label,_) in POLICY_FIELDS.items())
+    mode="재등록" if req.url.path=="/reregister" else "신규 등록"
+    return page('<h1>'+mode+'</h1><div role="dialog" aria-modal="true" aria-labelledby="consent-title" class="notice"><h2 id="consent-title">생체정보 수집 및 이용 동의</h2><p>동의서 v'+str(version)+' · 관리자 미리보기</p><div style="max-height:350px;overflow:auto"><h3>처리 예정 항목</h3><p>얼굴 영상, 얼굴 특징 데이터, FID, 안경 착용 여부</p>'+sections+'<h3>동의 거부</h3><p>동의를 거부할 수 있습니다. 거부하면 얼굴 등록을 진행할 수 없습니다.</p></div><p>현재 실제 등록 및 카메라 수집은 비활성화되어 있습니다.</p><button disabled style="opacity:.5">동의하고 시작하기 (미구현)</button><p><a href="/consolemanager/consents">닫기</a></p></div>')
