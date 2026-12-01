@@ -3,6 +3,7 @@ Set-Location $PSScriptRoot
 $runtime = Join-Path $PSScriptRoot 'runtime'
 $python = Join-Path $runtime 'python.exe'
 function Find-Python {
+  $ErrorActionPreference = 'Continue'
   $candidates = @($python)
   foreach ($key in @('HKCU:\Software\Python\PythonCore\3.12\InstallPath','HKLM:\Software\Python\PythonCore\3.12\InstallPath')) {
     if (Test-Path $key) {
@@ -20,8 +21,9 @@ function Find-Python {
   }
   foreach ($candidate in $candidates) {
     if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-      & $candidate -c 'import sys, struct; sys.exit(0 if sys.version_info[:2]==(3,12) and struct.calcsize("P")==8 else 1)' 2>$null
+      & $candidate -c 'import sys, struct; sys.exit(0 if sys.version_info[:2]==(3,12) and struct.calcsize(chr(80))==8 else 1)' 2>$null
       if ($LASTEXITCODE -eq 0) { return $candidate }
+      Write-Host "Skipping unusable Python: $candidate"
     }
   }
   return $null
